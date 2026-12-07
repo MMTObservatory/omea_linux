@@ -271,3 +271,36 @@ def test_history_rows_since_00_ut():
     since = datetime(2026, 10, 15, tzinfo=timezone.utc)
     assert [r["time"][:13] for r in _since(rows, since)] == \
         ["2026-10-15T00", "2026-10-15T03", "2026-10-15T04"]
+
+
+def test_boost_power_while_held_on():
+    cfg = BoardConfig()
+    guard = DewGuard(cfg)
+    # cold, the ring clear of the dew point, fog on the dome: held on at boost power
+    assert guard.update(reading(0.0, 0.5, 50.0, inside=8.0), [], fog=True) == "on"
+    assert guard.held and guard.power == cfg.dew_boost_power == 75
+    # fog gone, ring well clear of the dew point, inside above target: regulating
+    rows = []
+    s = guard.update(reading(30.0, 0.5, 50.0, hot=12.0, heater=True, inside=8.0), rows)
+    assert s == "off" and not guard.held and guard.power == cfg.heater_power == 50
+    # the ring limit wins over the hold, and power goes with the hold
+    s = guard.update(reading(60.0, 0.5, 50.0, hot=33.0, heater=False, inside=8.0), rows,
+                     fog=True)
+    assert s is None and not guard.heat
+
+
+def test_monitor_sets_boost_power_on_the_board():
+    from omea.config import Config
+    from omea.monitor import Monitor
+    cfg = Config()
+    cfg.board.driver = "sim"
+    mon = Monitor(cfg, publish=False)
+    mon.board = board.open_board(cfg.board)
+    mon.dew.update(reading(0.0, 0.5, 68.0, inside=8.0), [], fog=True)
+    mon._force_heater("on", "test")               # entering manual: boost power
+    assert (mon.board.auto, mon.board.power, mon.board.heater) == (False, 75, True)
+    mon.dew.held = False
+    mon._set_heater_power(mon.dew.power, 75)     # back to regulating power, still on
+    assert (mon.board.auto, mon.board.power, mon.board.heater) == (False, 50, True)
+    mon._force_heater("auto", "test")             # the board's own mode at base power
+    assert (mon.board.auto, mon.board.power, mon.board.heater) == (True, 50, False)

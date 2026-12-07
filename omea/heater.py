@@ -39,6 +39,10 @@ target. So the heater stays on, whatever the inside reads, while
   the unheated ring is within about 1 C of the air), until that estimate is
   ``RING_RELEASE`` clear of the margin.
 
+While held on it runs at ``dew_boost_power`` rather than ``heater_power``:
+regulating at the lower power avoids rapid cycling, but on a cold night it
+left the ring too cool to keep the dome clear (2026-12-06).
+
 The limits come before all of that. The heater is off
 
 * once the heater ring reaches ``dew_ring_max``, until it is below
@@ -72,7 +76,13 @@ class DewGuard:
         self.humid = False                  # outside humidity at dew_rh_hold
         self.ring_near = False              # unheated ring near the dew point
         self.ring_gap = 0.0                 # C the air was above the ring then
+        self.held = False                   # held on (fog, humid, ring): boost power
         self._undo = ("auto", False)
+
+    @property
+    def power(self):
+        """Heater power (%) for manual mode: boosted while held on."""
+        return self.cfg.dew_boost_power if self.held else self.cfg.heater_power
 
     @property
     def on(self):
@@ -143,6 +153,7 @@ class DewGuard:
             self.humid = True
         elif data.rh_ext < c.dew_rh_hold - RH_RESUME:
             self.humid = False
+        self.held = False
         target = self.target(data)
         txt = (f"inside {data.temp_int:.1f} C, target {target:.1f} C "
                f"(dew point {data.dew_point:.1f} C)")
@@ -151,6 +162,7 @@ class DewGuard:
             return False, f"inside {data.temp_int:.1f} C{sensor}, limit {c.dew_temp_max:.0f} C"
         if self.ring_hot:
             return False, f"heater ring {data.temp_hot:.1f} C, limit {c.dew_ring_max:.1f} C"
+        self.held = bool(fog or self.humid or self.ring_near)
         if fog:
             return True, f"{txt}; held on: fog on the dome"
         if self.humid:

@@ -320,7 +320,8 @@ class Monitor:
                 # the board's automatic mode keeps a heater it finds on running
                 self.board.set_heater(False)
             if state == "auto" or entering or configure:
-                self.board.set_config(b.heater_temp, b.heater_rh, state == "auto", b.heater_power)
+                power = b.heater_power if state == "auto" else self.dew.power
+                self.board.set_config(b.heater_temp, b.heater_rh, state == "auto", power)
             if state != "auto":
                 self.board.set_heater(state == "on")
         except Exception as err:                               # noqa: BLE001
@@ -331,6 +332,19 @@ class Monitor:
             log.info("dome heater back to automatic: %s", reason)
         else:
             log.info("dome heater %s%s: %s", state, ", regulating" if entering else "", reason)
+
+    def _set_heater_power(self, power, was):
+        """dew mode: change the power in manual mode (boost while held on)."""
+        b = self.cfg.board
+        try:
+            self.board.set_config(b.heater_temp, b.heater_rh, False, power)
+            # re-assert the forced on/off after rewriting the settings
+            self.board.set_heater(self.dew.heat)
+        except Exception as err:                               # noqa: BLE001
+            log.warning("dome heater power change failed: %s", err)
+            return
+        log.info("dome heater power %d %% (was %d %%): %s", power, was,
+                 "held on" if self.dew.held else "regulating")
 
     def _set_iris(self, fratio):
         """Drive the iris; returns the f-ratio now in front of the sensor."""
@@ -737,6 +751,9 @@ class Monitor:
                         switch = self.dew.update(data, rows, fog=self.dome_fog, ccd=ccd)
                         if switch is not None:
                             self._force_heater(switch, self.dew.reason)
+                        elif (self.dew.state == "manual"
+                              and data.heater_power != self.dew.power):
+                            self._set_heater_power(self.dew.power, data.heater_power)
                         elif self.dew.dropped(data):
                             reason = f"the board had dropped it ({self.dew.reason})"
                             self._force_heater(self.dew.switch("manual", True, reason), reason,

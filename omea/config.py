@@ -101,6 +101,11 @@ class BoardConfig:
     heater_temp: float = 10.0       # degC, outside temperature
     heater_rh: float = 80.0         # %, outside humidity
     heater_power: int = 50          # % (70 cycled every 2 min while regulating)
+    # % while dew mode holds the heater on (fog, humid, ring near the dew point):
+    # 50 % kept the ring only ~19 C above a 0 C night and the dome fogged
+    # (2026-12-06). 75 % holds it ~28 C above; more could pass the firmware's
+    # 35 C cut-out between 30 s polls (up to 1.6 C per poll near 30 C)
+    dew_boost_power: int = 75
     dew_rh: float = 60.0            # %, heat above this outside humidity
     dew_margin: float = 4.0         # degC, ...or with the unheated ring this near the dew point
     dew_hysteresis: float = 0.0     # %, stop below dew_rh minus this (for 10 min)
