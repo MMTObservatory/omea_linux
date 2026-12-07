@@ -106,6 +106,9 @@ class BoardConfig:
     # (2026-12-06). 75 % holds it ~28 C above; more could pass the firmware's
     # 35 C cut-out between 30 s polls (up to 1.6 C per poll near 30 C)
     dew_boost_power: int = 75
+    # % while the camera sees dome fog: react hard. The ring is then read every
+    # few seconds near dew_ring_max (monitor.RING_WATCH_*) so it can't overshoot
+    dew_fog_power: int = 100
     dew_rh: float = 60.0            # %, heat above this outside humidity
     dew_margin: float = 4.0         # degC, ...or with the unheated ring this near the dew point
     dew_hysteresis: float = 0.0     # %, stop below dew_rh minus this (for 10 min)
@@ -114,8 +117,8 @@ class BoardConfig:
     dew_inside_min: float = 1.0     # degC, ...and at least this warm
     dew_band: float = 0.5           # degC, either side of it
     dew_rh_hold: float = 85.0       # %, heater stays on above this outside humidity, as with dome fog or a ring near the dew point
-    dew_ring_max: float = 32.5      # degC, heater ring: off here (firmware cuts out ~35)
-    dew_ring_resume: float = 30.0   # degC, ...on again below this
+    dew_ring_max: float = 34.5      # degC, heater ring: off here (firmware cuts out ~35)
+    dew_ring_resume: float = 33.0   # degC, ...on again below this (it cools ~2 C/min)
     dew_temp_max: float = 30.0      # degC, no heat with the inside or camera sensor above this
 
 

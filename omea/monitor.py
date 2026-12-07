@@ -53,6 +53,11 @@ LIVE_FIELDS = ["time", "file", "exposure", "gain", "fratio", "sun_alt", "moon_al
                "target_az", "target_alt", "allsky_mv_best", "best_az", "best_alt",
                "nstars", "ndetected", "ext_g", "ext_g_all", "fog_index"]
 EXTINCTION_FIELDS = ["time", "median", "target", "lost", "fog"]
+# while a forced heater is within RING_WATCH_MARGIN of dew_ring_max, read the
+# ring every RING_WATCH_STEP s between full polls: at full power it can rise
+# ~2 C in a 30 s poll, past the firmware's ~35 C cut-out
+RING_WATCH_MARGIN = 3.0     # degC
+RING_WATCH_STEP = 5.0       # s
 KEOGRAM_FILE = "omea_keogram.npz"       # the day's strip so far, kept across restarts
 
 
@@ -150,6 +155,7 @@ class Monitor:
         self.dew = DewGuard(cfg.board)
         self._fog_recent = deque(maxlen=max(1, cfg.science.fog_frames))
         self.dome_fog = False
+        self._last_ring = -math.inf          # last heater ring reading, degC
         self._lost = math.nan               # stars lost from the latest extinction map
         self._fog_high_since = None         # when the fog index last rose above fog_on
         self.pool = None
@@ -731,6 +737,43 @@ class Monitor:
 
     # -- sensor board ------------------------------------------------------------
 
+    def _dew_step(self, data, ccd):
+        """dew mode: feed one board reading to the guard and act on it."""
+        with self.status.lock:
+            rows = list(self.status.weather)
+        switch = self.dew.update(data, rows, fog=self.dome_fog, ccd=ccd)
+        self._last_ring = data.temp_hot
+        if switch is not None:
+            self._force_heater(switch, self.dew.reason)
+        elif self.dew.state == "manual" and data.heater_power != self.dew.power:
+            self._set_heater_power(self.dew.power, data.heater_power)
+        elif self.dew.dropped(data):
+            reason = f"the board had dropped it ({self.dew.reason})"
+            self._force_heater(self.dew.switch("manual", True, reason), reason,
+                               configure=True)
+
+    def _ring_watch(self, period):
+        """
+        Wait ``period`` s for the next full poll. While the heater is forced on
+        with the ring near ``dew_ring_max``, read the board every
+        ``RING_WATCH_STEP`` s meanwhile, so the limit switches it off in time.
+        """
+        c = self.cfg.board
+        remaining = period
+        while remaining > 0 and not self.stop_event.is_set():
+            near = (c.heater_mode == "dew" and self.board is not None and self.dew.on
+                    and self._last_ring >= c.dew_ring_max - RING_WATCH_MARGIN)
+            if not near:
+                self.clock.sleep(remaining, self.stop_event)
+                return
+            step = min(RING_WATCH_STEP, remaining)
+            self.clock.sleep(step, self.stop_event)
+            remaining -= step
+            try:
+                self._dew_step(self.board.read(), self.status.ccd_temp)
+            except Exception as err:                       # noqa: BLE001
+                log.warning("sensor board read failed: %s", err)
+
     def _board_loop(self):
         cfg = self.cfg
         while not self.stop_event.is_set():
@@ -746,18 +789,7 @@ class Monitor:
                         "heater_power": data.heater_power, "time": data.time})
                     self.status.weather.append(dict(self.status.board, ccd_temp=ccd))
                     if cfg.board.heater_mode == "dew":
-                        with self.status.lock:
-                            rows = list(self.status.weather)
-                        switch = self.dew.update(data, rows, fog=self.dome_fog, ccd=ccd)
-                        if switch is not None:
-                            self._force_heater(switch, self.dew.reason)
-                        elif (self.dew.state == "manual"
-                              and data.heater_power != self.dew.power):
-                            self._set_heater_power(self.dew.power, data.heater_power)
-                        elif self.dew.dropped(data):
-                            reason = f"the board had dropped it ({self.dew.reason})"
-                            self._force_heater(self.dew.switch("manual", True, reason), reason,
-                                               configure=True)
+                        self._dew_step(data, ccd)
                     local = self.site.local(self.clock.now())
                     if cfg.output.weather_csv:
                         outputs.append_weather(cfg.output.weather_csv,
@@ -773,7 +805,7 @@ class Monitor:
                         "allsky_heater": int(data.heater_on)})
                 except Exception as err:                       # noqa: BLE001
                     log.warning("sensor board read failed: %s", err)
-            self.clock.sleep(cfg.board.poll_interval, self.stop_event)
+            self._ring_watch(cfg.board.poll_interval)
 
 
 def cam_cooling(cam):

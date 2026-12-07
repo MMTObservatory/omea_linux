@@ -39,9 +39,11 @@ target. So the heater stays on, whatever the inside reads, while
   the unheated ring is within about 1 C of the air), until that estimate is
   ``RING_RELEASE`` clear of the margin.
 
-While held on it runs at ``dew_boost_power`` rather than ``heater_power``:
-regulating at the lower power avoids rapid cycling, but on a cold night it
-left the ring too cool to keep the dome clear (2026-12-06).
+While held on it runs at ``dew_boost_power`` rather than ``heater_power``,
+and at ``dew_fog_power`` while the camera sees fog: regulating at the lower
+power avoids rapid cycling, but on a cold, clear night (2026-12-06) 50 % left
+the ring at 19 C and the dome fogged, and 75 % with the ring at 32 C didn't
+clear it either.
 
 The limits come before all of that. The heater is off
 
@@ -77,11 +79,14 @@ class DewGuard:
         self.ring_near = False              # unheated ring near the dew point
         self.ring_gap = 0.0                 # C the air was above the ring then
         self.held = False                   # held on (fog, humid, ring): boost power
+        self.fog = False                    # held on for dome fog: full power
         self._undo = ("auto", False)
 
     @property
     def power(self):
         """Heater power (%) for manual mode: boosted while held on."""
+        if self.fog:
+            return self.cfg.dew_fog_power
         return self.cfg.dew_boost_power if self.held else self.cfg.heater_power
 
     @property
@@ -153,7 +158,7 @@ class DewGuard:
             self.humid = True
         elif data.rh_ext < c.dew_rh_hold - RH_RESUME:
             self.humid = False
-        self.held = False
+        self.held = self.fog = False
         target = self.target(data)
         txt = (f"inside {data.temp_int:.1f} C, target {target:.1f} C "
                f"(dew point {data.dew_point:.1f} C)")
@@ -163,6 +168,7 @@ class DewGuard:
         if self.ring_hot:
             return False, f"heater ring {data.temp_hot:.1f} C, limit {c.dew_ring_max:.1f} C"
         self.held = bool(fog or self.humid or self.ring_near)
+        self.fog = bool(fog)
         if fog:
             return True, f"{txt}; held on: fog on the dome"
         if self.humid:

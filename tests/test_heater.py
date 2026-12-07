@@ -76,7 +76,7 @@ def test_ring_near_dew_point_holds_on_until_the_air_is_clear_of_it():
     assert guard.update(reading(1890.0, 8.0, 80.0, hot=6.0, inside=8.0), []) == "on"
     assert guard.ring_gap == 2.0
     # the limits still win
-    assert guard.update(reading(1920.0, 8.0, 80.0, hot=32.6, inside=8.0, heater=True),
+    assert guard.update(reading(1920.0, 8.0, 80.0, hot=34.6, inside=8.0, heater=True),
                         []) == "off"
 
 
@@ -142,19 +142,19 @@ def test_stays_on_when_humid_or_fogged_whatever_the_inside_reads():
     assert guard.update(reading(210.0, 5.0, 70.0, heater=True, **warm), []) == "off"
     # the limits still win
     assert guard.update(reading(240.0, 5.0, 92.0, **warm), []) == "on"
-    assert guard.update(reading(270.0, 5.0, 92.0, heater=True, inside=12.0, hot=32.6), []) == "off"
-    assert guard.update(reading(300.0, 5.0, 92.0, inside=12.0, hot=29.5), [], fog=True) == "on"
+    assert guard.update(reading(270.0, 5.0, 92.0, heater=True, inside=12.0, hot=34.6), []) == "off"
+    assert guard.update(reading(300.0, 5.0, 92.0, inside=12.0, hot=32.5), [], fog=True) == "on"
     assert guard.update(reading(330.0, 5.0, 92.0, heater=True, inside=25.5), [], fog=True) == "off"
 
 
 def test_ring_and_temperature_limits():
     guard = DewGuard(BoardConfig())
     assert guard.update(reading(0.0, 4.0, 92.0), []) == "on"
-    assert guard.update(reading(30.0, 4.0, 92.0, hot=32.6, heater=True), []) == "off"
+    assert guard.update(reading(30.0, 4.0, 92.0, hot=34.6, heater=True), []) == "off"
     assert "heater ring" in guard.reason
-    assert guard.update(reading(60.0, 4.0, 92.0, hot=31.0), []) is None    # not cool enough yet
+    assert guard.update(reading(60.0, 4.0, 92.0, hot=33.5), []) is None    # not cool enough yet
     assert not guard.dropped(reading(60.0, 4.0, 92.0, hot=12.0))
-    assert guard.update(reading(90.0, 4.0, 92.0, hot=29.5), []) == "on"
+    assert guard.update(reading(90.0, 4.0, 92.0, hot=32.5), []) == "on"
     # a warm inside or camera sensor holds it off until 1 C below the limit
     assert guard.update(reading(120.0, 28.0, 92.0, inside=2.5, heater=True), []) == "off"
     assert guard.update(reading(150.0, 25.0, 92.0, inside=4.5), []) is None   # 29.5 C
@@ -278,13 +278,17 @@ def test_boost_power_while_held_on():
     guard = DewGuard(cfg)
     # cold, the ring clear of the dew point, fog on the dome: held on at boost power
     assert guard.update(reading(0.0, 0.5, 50.0, inside=8.0), [], fog=True) == "on"
-    assert guard.held and guard.power == cfg.dew_boost_power == 75
+    assert guard.held and guard.fog and guard.power == cfg.dew_fog_power == 100
+    # held on for humidity alone: boost power
+    held = DewGuard(cfg)
+    assert held.update(reading(0.0, 5.0, 90.0, hot=20.0, inside=12.0), []) == "on"
+    assert held.held and not held.fog and held.power == cfg.dew_boost_power == 75
     # fog gone, ring well clear of the dew point, inside above target: regulating
     rows = []
     s = guard.update(reading(30.0, 0.5, 50.0, hot=12.0, heater=True, inside=8.0), rows)
     assert s == "off" and not guard.held and guard.power == cfg.heater_power == 50
     # the ring limit wins over the hold, and power goes with the hold
-    s = guard.update(reading(60.0, 0.5, 50.0, hot=33.0, heater=False, inside=8.0), rows,
+    s = guard.update(reading(60.0, 0.5, 50.0, hot=34.6, heater=False, inside=8.0), rows,
                      fog=True)
     assert s is None and not guard.heat
 
@@ -297,10 +301,55 @@ def test_monitor_sets_boost_power_on_the_board():
     mon = Monitor(cfg, publish=False)
     mon.board = board.open_board(cfg.board)
     mon.dew.update(reading(0.0, 0.5, 68.0, inside=8.0), [], fog=True)
-    mon._force_heater("on", "test")               # entering manual: boost power
-    assert (mon.board.auto, mon.board.power, mon.board.heater) == (False, 75, True)
-    mon.dew.held = False
-    mon._set_heater_power(mon.dew.power, 75)     # back to regulating power, still on
+    mon._force_heater("on", "test")               # entering manual: full power for fog
+    assert (mon.board.auto, mon.board.power, mon.board.heater) == (False, 100, True)
+    mon.dew.held = mon.dew.fog = False
+    mon._set_heater_power(mon.dew.power, 100)    # back to regulating power, still on
     assert (mon.board.auto, mon.board.power, mon.board.heater) == (False, 50, True)
     mon._force_heater("auto", "test")             # the board's own mode at base power
     assert (mon.board.auto, mon.board.power, mon.board.heater) == (True, 50, False)
+
+
+def test_ring_watch_switches_off_between_polls():
+    from omea.config import Config
+    from omea.monitor import Monitor, RING_WATCH_STEP
+
+    class FakeClock:
+        def __init__(self):
+            self.slept = []
+
+        def now(self):
+            return None
+
+        def sleep(self, seconds, event=None):
+            self.slept.append(seconds)
+
+    class RisingBoard:                      # forced on, the ring climbing 0.4 C per read
+        def __init__(self):
+            self.hot, self.heater, self.power, self.auto = 33.0, True, 100, False
+
+        def read(self):
+            self.hot += 0.4 if self.heater else -0.3
+            return reading(0.0, 0.5, 50.0, hot=self.hot, heater=self.heater, inside=8.0)
+
+        def set_heater(self, on):
+            self.heater = on
+
+        def set_config(self, t, rh, auto, power):
+            self.auto, self.power = auto, power
+
+    cfg = Config()
+    mon = Monitor(cfg, clock=FakeClock(), publish=False)
+    mon.board = RisingBoard()
+    mon.dome_fog = True
+    mon._dew_step(mon.board.read(), float("nan"))      # a full poll: on, fog power
+    assert mon.dew.on and mon.dew.power == 100
+    mon._ring_watch(30.0)
+    # read every 5 s, switched off at 34.5 C before the next full poll
+    assert mon.clock.slept[0] == RING_WATCH_STEP
+    assert not mon.board.heater and mon.board.hot < 35.0
+    assert "heater ring" in mon.dew.reason
+    # far from the limit it just waits for the next poll
+    mon2 = Monitor(cfg, clock=FakeClock(), publish=False)
+    mon2._ring_watch(30.0)
+    assert mon2.clock.slept == [30.0]
