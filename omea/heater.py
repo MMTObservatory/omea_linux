@@ -158,7 +158,10 @@ class DewGuard:
             self.humid = True
         elif data.rh_ext < c.dew_rh_hold - RH_RESUME:
             self.humid = False
-        self.held = self.fog = False
+        # the power goes with the hold even while a limit has the heater off,
+        # so it isn't rewritten on every cycle at the ring limit
+        self.held = bool(fog or self.humid or self.ring_near)
+        self.fog = bool(fog)
         target = self.target(data)
         txt = (f"inside {data.temp_int:.1f} C, target {target:.1f} C "
                f"(dew point {data.dew_point:.1f} C)")
@@ -167,8 +170,6 @@ class DewGuard:
             return False, f"inside {data.temp_int:.1f} C{sensor}, limit {c.dew_temp_max:.0f} C"
         if self.ring_hot:
             return False, f"heater ring {data.temp_hot:.1f} C, limit {c.dew_ring_max:.1f} C"
-        self.held = bool(fog or self.humid or self.ring_near)
-        self.fog = bool(fog)
         if fog:
             return True, f"{txt}; held on: fog on the dome"
         if self.humid:

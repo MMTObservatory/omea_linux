@@ -291,6 +291,7 @@ def test_boost_power_while_held_on():
     s = guard.update(reading(60.0, 0.5, 50.0, hot=34.6, heater=False, inside=8.0), rows,
                      fog=True)
     assert s is None and not guard.heat
+    assert guard.power == cfg.dew_fog_power     # kept while off at the limit
 
 
 def test_monitor_sets_boost_power_on_the_board():
@@ -348,8 +349,43 @@ def test_ring_watch_switches_off_between_polls():
     # read every 5 s, switched off at 34.5 C before the next full poll
     assert mon.clock.slept[0] == RING_WATCH_STEP
     assert not mon.board.heater and mon.board.hot < 35.0
+    assert mon.board.power == 100                      # not rewritten each cycle
     assert "heater ring" in mon.dew.reason
     # far from the limit it just waits for the next poll
     mon2 = Monitor(cfg, clock=FakeClock(), publish=False)
     mon2._ring_watch(30.0)
     assert mon2.clock.slept == [30.0]
+
+
+def test_dome_fog_flag_survives_a_restart(tmp_path):
+    import json
+    from datetime import datetime, timedelta, timezone
+    from omea.config import Config
+    from omea.monitor import Monitor, FOG_STATE_FILE
+
+    class Clock:
+        def __init__(self, t):
+            self.t = t
+
+        def now(self):
+            return self.t
+
+    t0 = datetime(2026, 12, 7, 4, 0, tzinfo=timezone.utc)
+    cfg = Config()
+    cfg.output.data_dir = str(tmp_path)
+    mon = Monitor(cfg, clock=Clock(t0), publish=False)
+    mon._set_fog(True)
+    assert json.loads((tmp_path / FOG_STATE_FILE).read_text())["dome_fog"] is True
+    # restarted 2 min later: still flagged, so the heater stays on
+    again = Monitor(cfg, clock=Clock(t0 + timedelta(minutes=2)), publish=False)
+    again._load_fog()
+    assert again.dome_fog
+    # ...but not from a stale file (a restart the next day)
+    stale = Monitor(cfg, clock=Clock(t0 + timedelta(hours=8)), publish=False)
+    stale._load_fog()
+    assert not stale.dome_fog
+    # cleared and saved: a restart doesn't bring it back
+    mon._set_fog(False)
+    fresh = Monitor(cfg, clock=Clock(t0 + timedelta(minutes=3)), publish=False)
+    fresh._load_fog()
+    assert not fresh.dome_fog

@@ -15,6 +15,7 @@ Science (skycam_utils photometry and sky brightness) runs in a process pool so
 a slow frame never delays the next exposure.
 """
 
+import json
 import logging
 import math
 import queue
@@ -59,6 +60,10 @@ EXTINCTION_FIELDS = ["time", "median", "target", "lost", "fog"]
 RING_WATCH_MARGIN = 3.0     # degC
 RING_WATCH_STEP = 5.0       # s
 KEOGRAM_FILE = "omea_keogram.npz"       # the day's strip so far, kept across restarts
+# the dome-fog flag, in data_dir, so a restart during fog keeps the heater on;
+# restored only if saved within FOG_STATE_MAX_AGE s
+FOG_STATE_FILE = "omea_fog.json"
+FOG_STATE_MAX_AGE = 1800.0
 
 
 @dataclass
@@ -181,6 +186,7 @@ class Monitor:
     def run(self, max_frames=None):
         cfg = self.cfg
         self._load_history()
+        self._load_fog()
         if cfg.science.enabled:
             self.pool = ProcessPoolExecutor(max_workers=cfg.science.workers)
         self._start_thread(self._products_loop, "products")
@@ -602,7 +608,7 @@ class Monitor:
                 self._science_live = False
                 self.redis.publish(dict.fromkeys(SCIENCE_KEYS, float("nan")))
                 self._fog_recent.clear()
-                self.dome_fog = False
+                self._set_fog(False)
                 self._lost = math.nan
                 self._fog_high_since = None
             self._record(row, day_dir)
@@ -654,16 +660,47 @@ class Monitor:
         # on; fog stays, and in time hides stars too
         starry = self._lost <= sci.fog_lost_max
         if not self.dome_fog and full and smooth >= sci.fog_on and humid and (starry or held):
-            self.dome_fog = True
+            self._set_fog(True)
             log.warning("dome fog: extinction %.2f mag higher near the zenith than low down "
                         "(outside %.0f %% RH, %.0f %% of stars lost%s)", smooth, rh,
                         100 * self._lost, ", for %.0f min" % ((now - self._fog_high_since) / 60)
                         if held else "")
         elif self.dome_fog and smooth < sci.fog_off:
-            self.dome_fog = False
+            self._set_fog(False)
             log.info("dome fog cleared (index %.2f mag)", smooth)
         # with every star near the zenith lost the index is NaN: keep the flag
         return {"allsky_fog_index": smooth, "allsky_dome_fog": int(self.dome_fog)}
+
+    def _set_fog(self, fog):
+        """Raise or clear the dome-fog flag, and save it for a restart."""
+        changed = fog != self.dome_fog
+        self.dome_fog = fog
+        if changed:
+            self._save_fog()
+
+    def _fog_file(self):
+        return Path(self.cfg.output.data_dir) / FOG_STATE_FILE
+
+    def _save_fog(self):
+        try:
+            outputs.write_atomic(self._fog_file(), json.dumps(
+                {"dome_fog": self.dome_fog, "time": self.clock.now().timestamp()}).encode())
+        except Exception as err:                               # noqa: BLE001
+            log.warning("could not save the dome-fog flag: %s", err)
+
+    def _load_fog(self):
+        """Restore a recent dome-fog flag, so the heater stays on through a restart."""
+        try:
+            state = json.loads(self._fog_file().read_text())
+        except FileNotFoundError:
+            return
+        except Exception as err:                               # noqa: BLE001
+            log.warning("could not read the dome-fog flag: %s", err)
+            return
+        age = self.clock.now().timestamp() - float(state.get("time", -math.inf))
+        if state.get("dome_fog") and 0 <= age <= FOG_STATE_MAX_AGE:
+            self.dome_fog = True
+            log.warning("dome fog: still flagged from %.0f min ago, before the restart", age / 60)
 
     def _maybe_extinction(self, day_dir):
         sci = self.cfg.science
