@@ -109,8 +109,9 @@ camera alone is enough is untested.
 The trigger is unknown: there were no errors before the first failure. If it
 becomes frequent, suspect the USB cable, connector or port first.
 
-To confirm recovery, look for new frames rather than relying on Nagios, which
-reported frames coming in on 2026-12-19 while none were:
+To confirm recovery, look for new frames. In Nagios, the image staleness check
+is the one that matters: the HTTP check goes green as soon as the web server is
+back after a reboot, even if the camera is still hung.
 
 ```bash
 journalctl --user -u omea -n 20 --no-pager -o cat   # "... day exp 0.0165 s gain 0 ..."
