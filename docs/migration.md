@@ -408,10 +408,12 @@ the backup.
   only when it (re)opens the camera. If the FTDI adapter alone drops, the
   board stays lost, with `sensor board read failed` warnings, until the
   service restarts: `sudo systemctl restart omea`.
-* **Under WSL, Windows was the main hazard.** On 2026-11-06 the camera returned
-  `EXP_FAILED` on every exposure until the machine restarted. On 2026-11-09 an
-  automatic WSL update shut WSL down for four hours. Native Debian removes both
-  layers. Debian doesn't update itself unless `unattended-upgrades` is
+* **The camera can hang until it is power-cycled.** On 2026-11-06 and again on
+  2026-12-19 it returned `EXP_FAILED` on every exposure until a full power
+  cycle; on 2026-12-19 a Windows restart was not enough. Don't count on Debian
+  to cure this. See "Every exposure fails" in [hardware.md](hardware.md).
+* **Under WSL, Windows was a hazard too.** On 2026-11-09 an automatic WSL
+  update shut WSL down for four hours. Native Debian removes that layer. Debian doesn't update itself unless `unattended-upgrades` is
   installed; if it is, keep it to security updates (its default) and don't
   let it reboot (`Automatic-Reboot "false"`, the default). A new kernel only
   takes effect at a reboot, so reboot by hand, in daytime.

@@ -78,6 +78,45 @@ but if `omea snap` shows timeouts or corrupt frames, try a lower
 `[camera] usb_bandwidth`, or run on a native Linux machine instead. The software
 does not care which.
 
+## Every exposure fails: power-cycle the camera
+
+Symptom: frames stop, and the log repeats this every ~12 s:
+
+```
+INFO omea.camera: opened ZWO ASI294MC Pro ...
+ERROR omea.monitor: exposure failed: exposure failed; reopening the camera
+```
+
+The camera still enumerates (`lsusb`), opens and accepts settings, but the SDK
+returns `EXP_FAILED` for every exposure. The USB watchdog sees nothing wrong,
+because the device is still visible in WSL.
+
+**Fix: remove all power from the camera** (its USB cable, and its 12 V supply
+if one is connected) for about 30 s, and reconnect it. This has been needed
+twice:
+
+| Date | What happened |
+|---|---|
+| 2026-11-06 | every exposure failed until a full power cycle |
+| 2026-12-19 | failed from 13:36:57; frames resumed at 15:06:19 after the computer and camera were both power-cycled |
+
+On 2026-12-19 these were tried first and did **not** help: omea's own
+close/reopen (hundreds of times), stopping omea and detaching and re-attaching
+the camera with `usbipd`, and restarting Windows. So go straight to the power
+cycle. The computer was power-cycled along with the camera, so whether the
+camera alone is enough is untested.
+
+The trigger is unknown: there were no errors before the first failure. If it
+becomes frequent, suspect the USB cable, connector or port first.
+
+To confirm recovery, look for new frames rather than relying on Nagios, which
+reported frames coming in on 2026-12-19 while none were:
+
+```bash
+journalctl --user -u omea -n 20 --no-pager -o cat   # "... day exp 0.0165 s gain 0 ..."
+curl -s localhost:8081/api/status                   # last_frame_time, frames
+```
+
 ## First light checklist
 
 1. `omea camera-info` lists the camera and its controls.
