@@ -123,6 +123,7 @@ cooler. Cutting USB power alone may therefore be enough, but that is untested.
 To test it on site during a hang, unplug only the USB cable for 30 s, leaving
 the 12 V on. If that works, a USB 3 hub with software-controlled port power in
 the camera's USB line could reset the camera without touching the computer.
+[raspberry-pi.md](raspberry-pi.md) is a plan to do this with a Raspberry Pi 5.
 
 The trigger is unknown. Both 2026-12-19 hangs began during routine daytime
 imaging (short exposures, gain 0, cooler off), with no errors in the omea,

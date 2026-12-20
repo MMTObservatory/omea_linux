@@ -79,6 +79,8 @@ attaching the camera and serial adapter to Linux (usbipd under WSL2), and the
 first-light checklist. [docs/migration.md](docs/migration.md) is the step-by-step
 guide to rebuilding the host on native Debian 13, with a map of every path
 that changes; the system service for it is `systemd/omea-system.service`.
+[docs/raspberry-pi.md](docs/raspberry-pi.md) is a plan, not yet tested, for running
+the camera from a Raspberry Pi 5.
 
 ## Use
 
