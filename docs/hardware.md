@@ -91,8 +91,20 @@ The camera still enumerates (`lsusb`), opens and accepts settings, but the SDK
 returns `EXP_FAILED` for every exposure. The USB watchdog sees nothing wrong,
 because the device is still visible in WSL.
 
-**Fix: remove all power from the camera** (its USB cable, and its 12 V supply
-if one is connected) for about 30 s, and reconnect it. This has been needed
+**Fix: cut all power to the enclosure** for about 30 s with its remote power
+switch, then restore it. The one switch feeds both the computer and the
+camera's 12 V supply. If the computer still responds, limit the damage an
+abrupt power cut can do to its disks:
+
+1. In WSL: `systemctl --user stop omea`, then `sync`.
+2. In Windows: `wsl --shutdown`, then cut the power promptly (the watchdog
+   restarts WSL within about 30 s).
+
+Do not shut Windows down first unless the BIOS is known to power on whenever
+power returns: if it is set to "last state", the computer may stay off after a
+clean shutdown and need a visit.
+
+This has been needed
 three times, two of them on one day:
 
 | Date | What happened |
@@ -104,8 +116,13 @@ three times, two of them on one day:
 In the first 2026-12-19 hang these were tried first and did **not** help: omea's own
 close/reopen (hundreds of times), stopping omea and detaching and re-attaching
 the camera with `usbipd`, and restarting Windows. So go straight to the power
-cycle. The computer was power-cycled along with the camera, so whether the
-camera alone is enough is untested.
+cycle.
+
+The camera's electronics run on USB power; the 12 V supply is only for the
+cooler. Cutting USB power alone may therefore be enough, but that is untested.
+To test it on site during a hang, unplug only the USB cable for 30 s, leaving
+the 12 V on. If that works, a USB 3 hub with software-controlled port power in
+the camera's USB line could reset the camera without touching the computer.
 
 The trigger is unknown. Both 2026-12-19 hangs began during routine daytime
 imaging (short exposures, gain 0, cooler off), with no errors in the omea,
