@@ -93,21 +93,25 @@ because the device is still visible in WSL.
 
 **Fix: remove all power from the camera** (its USB cable, and its 12 V supply
 if one is connected) for about 30 s, and reconnect it. This has been needed
-twice:
+three times, two of them on one day:
 
 | Date | What happened |
 |---|---|
 | 2026-11-06 | every exposure failed until a full power cycle |
 | 2026-12-19 | failed from 13:36:57; frames resumed at 15:06:19 after the computer and camera were both power-cycled |
+| 2026-12-19 | failed again from 16:58:14, under 2 h after that recovery; frames resumed at 22:56:29 after another power cycle |
 
-On 2026-12-19 these were tried first and did **not** help: omea's own
+In the first 2026-12-19 hang these were tried first and did **not** help: omea's own
 close/reopen (hundreds of times), stopping omea and detaching and re-attaching
 the camera with `usbipd`, and restarting Windows. So go straight to the power
 cycle. The computer was power-cycled along with the camera, so whether the
 camera alone is enough is untested.
 
-The trigger is unknown: there were no errors before the first failure. If it
-becomes frequent, suspect the USB cable, connector or port first.
+The trigger is unknown. Both 2026-12-19 hangs began during routine daytime
+imaging (short exposures, gain 0, cooler off), with no errors in the omea,
+kernel or Windows logs beforehand. Two in one day suggests a fault that is
+getting worse, so suspect the USB cable, connectors and port first, then the
+camera's power supply, then the camera itself.
 
 To confirm recovery, look for new frames. In Nagios, the image staleness check
 is the one that matters: the HTTP check goes green as soon as the web server is
