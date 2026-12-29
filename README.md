@@ -1,5 +1,7 @@
 # omea
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25772737.svg)](https://doi.org/10.5281/zenodo.25772737)
+
 Linux replacement for Alcor System's Windows-only Skywatch software, written for
 the MMTO's OMEA 8C all-sky camera (a ZWO ASI294MC Pro behind a fisheye, with an
 Alcor sensor board for temperature, humidity, the dome heater, focus and iris).
