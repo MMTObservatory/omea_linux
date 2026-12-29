@@ -135,3 +135,13 @@ of the dew point (see `omea/heater.py`; the log says why it switched).
   `FRATIO`, `FOCUSSTP`, `COOLPWR`, `SUNALT`, `MOONALT`, and the board's
   temperatures and humidity, which Skywatch left at 0.
 * Products are written directly with atomic renames, not FTP'd to localhost.
+
+## Citing
+
+Releases are archived on [Zenodo](https://zenodo.org). Citation metadata is in
+[CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button formats it.
+
+## License
+
+MIT; see [LICENSE](LICENSE). The bundled ZWO SDK library is ZWO's, under its own
+license, [lib/ASI_SDK_LICENSE.txt](lib/ASI_SDK_LICENSE.txt).
