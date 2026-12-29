@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "omea: Linux control software for the Alcor OMEA 8C all-sky camera"
+abstract: >-
+  Acquisition and real-time analysis software for the MMT Observatory's OMEA 8C
+  all-sky camera, replacing the vendor's Windows-only Skywatch. It runs the
+  camera, iris, focus and dome heater, writes Skywatch-compatible FITS frames,
+  and publishes calibrated sky brightness and cloud extinction using
+  skycam_utils.
+authors:
+  - family-names: Pickering
+    given-names: "T. E."
+    affiliation: "MMT Observatory"
+    orcid: "https://orcid.org/0000-0002-9427-5448"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/MMTObservatory/omea_linux"
+keywords:
+  - astronomy
+  - all-sky camera
+  - instrument control
+  - night-sky brightness
+  - atmospheric extinction
