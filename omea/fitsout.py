@@ -137,5 +137,48 @@ def write_atomic(path, data):
     os.replace(tmp, path)
 
 
-def write_fits_bz2(path, cube, header, level=9):
-    write_atomic(path, bz2.compress(fits_bytes(cube, header), compresslevel=level))
+def fz_bytes(cube, header):
+    """
+    Serialise to Rice-compressed FITS (``.fits.fz``), one tile per colour plane.
+
+    Bitwise lossless because the data are int16; the same call would quantise
+    floats. The image and its header are in the first extension, behind an empty
+    primary: that is what the format is, and :func:`read_frame` allows for it.
+    """
+    data = np.asarray(cube, dtype=np.int16)
+    hdu = fits.CompImageHDU(data=data, header=header, compression_type="RICE_1",
+                            tile_shape=(1, *data.shape[1:]))
+    buf = io.BytesIO()
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(buf)
+    return buf.getvalue()
+
+
+def frame_suffix(day, fz_from):
+    """
+    The suffix for a frame in night directory ``day`` (``YYYY-MM-DD``):
+    ``.fits.fz`` from the night ``fz_from`` on, ``.fits.bz2`` before it, and
+    always ``.fits.bz2`` when ``fz_from`` is empty. Going by the night rather
+    than the clock keeps every night in one format.
+    """
+    return ".fits.fz" if fz_from and day >= fz_from else ".fits.bz2"
+
+
+def write_frame(path, cube, header):
+    """Write a frame in the format its suffix names."""
+    name = Path(path).name
+    if name.endswith(".fz"):
+        data = fz_bytes(cube, header)
+    elif name.endswith(".bz2"):
+        data = bz2.compress(fits_bytes(cube, header))
+    elif name.endswith(".fits"):
+        data = fits_bytes(cube, header)
+    else:
+        raise ValueError(f"{name}: expected .fits.fz, .fits.bz2 or .fits")
+    write_atomic(path, data)
+
+
+def read_frame(path):
+    """A frame's ``(data, header)`` from either format."""
+    with fits.open(path) as hdul:
+        hdu = hdul[0] if hdul[0].header["NAXIS"] else hdul[1]
+        return hdu.data, hdu.header

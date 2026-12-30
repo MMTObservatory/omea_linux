@@ -75,6 +75,7 @@ port = "/dev/ttyUSB0"              # the FTDI RS232 adapter (Windows COM3)
 [output]
 data_dir = "/data/skycam"             # must exist: omea run won't create it
 latest_dir = "/var/www/html/skycam"
+# fz_from = "2027-01-01"              # first night written as .fits.fz; "" = always .fits.bz2
 # Skywatch's weather log, appended to; it holds the history back to 2024
 weather_csv = "/home/skycam/Documents/skywatch/Heater/DataOut_Weather.csv"
 telescope_file = "/data/skycam/mmt_position.txt"

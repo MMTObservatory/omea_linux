@@ -9,6 +9,7 @@ docs/skywatch.md), so an empty config file gives Skywatch-compatible output.
 import dataclasses
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 
@@ -128,6 +129,9 @@ class OutputConfig:
     # `omea run` will not create it
     data_dir: str = "/data/skycam"
     write_fits: bool = True
+    # first night directory (YYYY-MM-DD) written as Rice-compressed .fits.fz;
+    # earlier nights are .fits.bz2, as Skywatch. "" keeps .fits.bz2 for good
+    fz_from: str = "2027-01-01"
     write_jpeg: bool = True
     write_unwrap: bool = True
     jpeg_quality: int = 98
@@ -137,6 +141,18 @@ class OutputConfig:
     weather_csv: str = "/home/skycam/Documents/skywatch/Heater/DataOut_Weather.csv"
     telescope_file: str = "/data/skycam/mmt_position.txt"
     unwrap_scale: float = 1.5      # Skywatch Unwrap Scale = 150 (%)
+
+    def __post_init__(self):
+        if self.fz_from:
+            # compared as text with the night directory's name, so "2027-1-1"
+            # would quietly pick the wrong night
+            try:
+                ok = date.fromisoformat(self.fz_from).isoformat() == self.fz_from
+            except ValueError:
+                ok = False
+            if not ok:
+                raise ValueError(f"[output] fz_from should be YYYY-MM-DD or empty, "
+                                 f"got {self.fz_from!r}")
 
 
 @dataclass

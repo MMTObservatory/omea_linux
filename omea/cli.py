@@ -79,7 +79,7 @@ def cmd_snap(cfg, args):
 
     from .camera import open_camera
     from .ephem import Site
-    from .fitsout import build_header, write_fits_bz2
+    from .fitsout import build_header, frame_suffix, write_frame
     from .imaging import raw_to_cube
 
     ic = cfg.image
@@ -91,9 +91,10 @@ def cmd_snap(cfg, args):
         cam.close()
     cube = raw_to_cube(frame.data, ic.crop_x, ic.crop_y, ic.crop_width, ic.crop_height,
                        ic.bayer, ic.mirror_x, ic.mirror_y, ic.adu_scale, ic.clip)
-    out = Path(args.output or f"{site.stem(frame.end)}.fits.bz2")
+    suffix = frame_suffix(site.day_dir(frame.end), cfg.output.fz_from)
+    out = Path(args.output or f"{site.stem(frame.end)}{suffix}")
     extra = {"sun_alt": site.sun_altitude(frame.end), "fratio": args.fratio}
-    write_fits_bz2(out, cube, build_header(cube, frame, site, ic, extra))
+    write_frame(out, cube, build_header(cube, frame, site, ic, extra))
     if args.raw:
         np.save(args.raw, frame.data)
     print(f"{out}: exposure {frame.exposure:g} s, gain {frame.gain}, sensor {frame.sensor_temp} C")

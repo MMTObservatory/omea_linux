@@ -204,9 +204,13 @@ class SimCamera:
         self.files = []
         if cfg.sim_archive:
             root = Path(cfg.sim_archive)
-            self.files = sorted(root.glob("*.fits.bz2")) or sorted(root.glob("*/*.fits.bz2"))
+            for sub in ("", "*/"):
+                self.files = sorted(f for ext in ("bz2", "fz")
+                                    for f in root.glob(f"{sub}*.fits.{ext}"))
+                if self.files:
+                    break
             if not self.files:
-                raise CameraError(f"no *.fits.bz2 under {root}")
+                raise CameraError(f"no *.fits.bz2 or *.fits.fz under {root}")
         # time-of-day lookup ("HH_MM_SS" from YYYY_MM_DD__HH_MM_SS); a day
         # directory runs noon to noon, so sort the stamps rather than the files
         stamps = [f.name[12:20] for f in self.files]
@@ -253,7 +257,7 @@ class SimCamera:
         return self.files[self._order[pos]]
 
     def expose(self, exposure, gain, abort=None):
-        from astropy.io import fits
+        from .fitsout import read_frame
 
         start = self.clock.now()
         if self.clock.sleep(exposure, abort):
@@ -263,9 +267,8 @@ class SimCamera:
             cube = np.full((3, 1411, 1422), 1930.0) + self.rng.normal(0, 20, (3, 1411, 1422))
             ref = 1.0
         else:
-            with fits.open(path) as hdul:
-                cube = hdul[0].data.astype(np.float32)
-                hdr = hdul[0].header
+            data, hdr = read_frame(path)
+            cube = data.astype(np.float32)
             ref = float(hdr["EXPOSURE"]) * gain_factor(hdr.get("GAIN_ELE", 0))
             # The archive's iris (F16 day, F2.8 night) is unknown to the caller;
             # the controller sees an honest exposure response either way.

@@ -18,7 +18,7 @@ visualization.
 * **Skywatch-compatible frames.** Each RAW16 frame becomes the same
   (3, 1411, 1422) int16 cube Skywatch saved: same crop, demosaic, 2x2 binning,
   mirror and clipping, with the same FITS header, file names and noon-to-noon
-  directories (`<data_dir>/YYYY-MM-DD/YYYY_MM_DD__HH_MM_SS.fits.bz2`; `data_dir`
+  directories (`<data_dir>/YYYY-MM-DD/YYYY_MM_DD__HH_MM_SS.fits.fz`, `.fits.bz2` before the night of 2027-01-01; `data_dir`
   is `/data/skycam` by default, `/mnt/d/skycam` on the current WSL host).
   Every skycam_utils calibration (WCS epochs, bad-pixel and horizon masks,
   zeropoints) stays valid. [docs/skywatch.md](docs/skywatch.md) explains how

@@ -35,7 +35,7 @@ from .camera import AbortedError, CameraError, open_camera
 from .clock import Clock
 from .ephem import Site
 from .exposure import ExposureController
-from .fitsout import build_header, write_fits_bz2
+from .fitsout import build_header, frame_suffix, write_frame
 from .heater import DewGuard
 from .imaging import raw_to_cube
 
@@ -537,11 +537,11 @@ class Monitor:
         day = self.site.day_dir(when)
         stem = self.site.stem(when)
         day_dir = Path(out.data_dir) / day
-        fits_path = day_dir / f"{stem}.fits.bz2"
+        fits_path = day_dir / f"{stem}{frame_suffix(day, out.fz_from)}"
 
         if out.write_fits:
             header = build_header(cube, frame, self.site, cfg.image, meta)
-            write_fits_bz2(fits_path, cube, header)
+            write_frame(fits_path, cube, header)
 
         proj = self._projector_for(when)
         rgb = render.display_rgb(render.repair_badpix(cube, when))
