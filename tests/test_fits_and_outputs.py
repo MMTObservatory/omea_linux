@@ -6,9 +6,10 @@ from astropy.io import fits
 
 from omea import board, outputs
 from omea.camera import RawFrame
-from omea.config import Config
+from omea.config import CameraConfig, Config, OutputConfig, load_config
 from omea.ephem import Site
-from omea.fitsout import build_header, write_fits_bz2
+from omea.camera import SimCamera
+from omea.fitsout import build_header, frame_suffix, read_frame, write_frame
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def test_header_keeps_skywatch_conventions(tmp_path, frame):
     hdr = build_header(cube, frame, site, cfg.image, extra)
     stem = site.stem(frame.end)
     path = tmp_path / f"{stem}.fits.bz2"
-    write_fits_bz2(path, cube, hdr)
+    write_frame(path, cube, hdr)
 
     with fits.open(path) as hdul:
         h = hdul[0].header
@@ -55,10 +56,89 @@ def test_skycam_utils_reads_our_frames(tmp_path, frame):
     site = Site(cfg.site)
     cube = np.full((3, 1411, 1422), 1930, np.int16)
     path = tmp_path / f"{site.stem(frame.end)}.fits.bz2"
-    write_fits_bz2(path, cube, build_header(cube, frame, site, cfg.image, {}))
+    write_frame(path, cube, build_header(cube, frame, site, cfg.image, {}))
     t_name = _alcor_frame_time(path).datetime
     t_date = _frame_time(path).datetime
     assert abs((t_name - t_date).total_seconds()) < 1.0
+
+
+def test_fz_frame_is_lossless_and_keeps_the_header(tmp_path, frame):
+    cfg = Config()
+    site = Site(cfg.site)
+    rng = np.random.default_rng(1)
+    cube = rng.normal(1930, 40, (3, 1411, 1422)).astype(np.int16)
+    cube[:, 0, 0] = 32767, -32768, 0
+    hdr = build_header(cube, frame, site, cfg.image, {"fratio": 2.8})
+    old, new = tmp_path / "a.fits.bz2", tmp_path / "a.fits.fz"
+    write_frame(old, cube, hdr)
+    write_frame(new, cube, hdr)
+    (d_old, h_old), (d_new, h_new) = read_frame(old), read_frame(new)
+    assert d_new.dtype.kind == "i"
+    np.testing.assert_array_equal(d_new, cube)
+    np.testing.assert_array_equal(d_old, cube)
+    skip = {"SIMPLE", "XTENSION", "EXTEND", "PCOUNT", "GCOUNT", "EXTNAME", "COMMENT", ""}
+    keys = [k for k in h_old if k not in skip]
+    assert "DATE-OBS" in keys and "EXPOSURE" in keys
+    assert {k: h_new[k] for k in keys} == {k: h_old[k] for k in keys}
+    assert set(h_old["COMMENT"]) <= set(h_new["COMMENT"])
+    with pytest.raises(ValueError):
+        write_frame(tmp_path / "a.jpg", cube, hdr)
+
+
+def test_skycam_utils_reads_fz_frames(tmp_path, frame):
+    """Exposure and time come from the extension; an empty primary would read as 20 s."""
+    frames = pytest.importorskip("skycam_utils.alcor.frames",
+                                 reason="skycam_utils without .fits.fz support")
+    from skycam_utils.alcor.io import load_alcor_fits
+    from skycam_utils.alcor.timeutils import _alcor_frame_time, _frame_time, _read_frame_settings
+    frame.exposure, frame.gain = 7.5, 120
+    cfg = Config()
+    site = Site(cfg.site)
+    cube = np.full((3, 1411, 1422), 1930, np.int16)
+    path = tmp_path / f"{site.stem(frame.end)}.fits.fz"
+    write_frame(path, cube, build_header(cube, frame, site, cfg.image, {}))
+    assert _read_frame_settings(path) == (7.5, 120.0)
+    assert abs((_alcor_frame_time(path) - _frame_time(path)).sec) < 1.0
+    np.testing.assert_array_equal(load_alcor_fits(path, badpix=None)[0], cube)
+    assert frames.find_alcor_frames(tmp_path) == [path]
+
+
+def test_format_changes_with_the_night_not_the_clock():
+    site = Site(Config().site)
+    fz_from = OutputConfig().fz_from
+
+    def suffix(*utc):
+        return frame_suffix(site.day_dir(datetime(*utc, tzinfo=timezone.utc)), fz_from)
+
+    # local noon on 1 January 2027 is 19:00 UT; before it is the night of the 31st
+    assert suffix(2027, 1, 1, 7, 30) == ".fits.bz2"        # 00:30 local
+    assert suffix(2027, 1, 1, 18, 59, 59) == ".fits.bz2"
+    assert suffix(2027, 1, 1, 19, 0, 0) == ".fits.fz"
+    assert suffix(2027, 6, 1, 6) == ".fits.fz"
+    assert frame_suffix("2027-06-01", "") == ".fits.bz2"
+
+
+def test_fz_from_must_be_a_date(tmp_path):
+    path = tmp_path / "c.toml"
+    for text in ('"2027-1-1"', '"soon"', "2027-01-01", '"20270101"'):
+        path.write_text(f"[output]\nfz_from = {text}\n")
+        with pytest.raises(ValueError, match="fz_from"):
+            load_config(path)
+    path.write_text('[output]\nfz_from = ""\n')
+    assert load_config(path).output.fz_from == ""
+
+
+def test_simulator_replays_both_formats(tmp_path, frame):
+    cfg = Config()
+    site = Site(cfg.site)
+    cube = np.full((3, 1411, 1422), 2000, np.int16)
+    hdr = build_header(cube, frame, site, cfg.image, {})
+    for name in ("2026_12_31__20_00_00.fits.bz2", "2027_01_01__21_00_00.fits.fz"):
+        write_frame(tmp_path / name, cube, hdr)
+    cam = SimCamera(CameraConfig(driver="sim", sim_archive=str(tmp_path)), cfg.image)
+    assert len(cam.files) == 2
+    for _ in cam.files:
+        assert cam.expose(0.001, 250).data.shape == (2822, 4144)
 
 
 def test_day_directory_runs_noon_to_noon():

@@ -5,6 +5,12 @@ Skywatch 4.3.15 (build 142, 2024-03-19) ran the OMEA 8C at the MMTO from 2023 to
 registry settings, logs, output files and Alcor's Linux sample code, on
 2026-10-10. omea reproduces it unless noted.
 
+Since the night of 2027-01-01 omea departs from this layout in one way: frames
+are Rice-compressed `.fits.fz` instead of `.fits.bz2` (`[output] fz_from`). The
+pixels and header keywords are the same, but in a `.fz` file they are in the
+first extension, not the primary HDU. It is lossless, slightly smaller, and far
+faster to write and read.
+
 ## Settings (HKCU\Software\SkyWatch)
 
 | Setting | Value | Meaning |

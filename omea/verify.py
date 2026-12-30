@@ -13,18 +13,18 @@ the bias and gain-normalised signal levels.
 """
 
 import numpy as np
-from astropy.io import fits
 from scipy.ndimage import gaussian_filter
 
 from .camera import gain_factor
+from .fitsout import read_frame
 
 FLIPS = {"none": (False, False), "flip x": (True, False),
          "flip y": (False, True), "flip x+y": (True, True)}
 
 
 def _load(path):
-    with fits.open(path) as hdul:
-        return hdul[0].data.astype(np.float64), hdul[0].header
+    data, header = read_frame(path)
+    return data.astype(np.float64), header
 
 
 def _structure(g):
