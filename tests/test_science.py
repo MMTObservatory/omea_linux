@@ -88,6 +88,21 @@ def test_censored_median():
     assert math.isnan(censored_median([], 50))
 
 
+def test_frame_extinction_selects_on_expected_magnitude():
+    import pandas as pd
+    from omea.science import _extinction_summary
+
+    # ten stars that should be in the window behind ~1 mag of cloud, three of
+    # them lost, and five that are too faint but scattered bright
+    ext = [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, np.nan, np.nan, np.nan] + [-0.5] * 5
+    expect = np.array([-10.0] * 10 + [-9.2] * 5)
+    phot = pd.DataFrame({"altitude": 50.0, "variable": False, "expect_g": expect,
+                         "ext_g": ext, "mag_g": expect + ext})
+    assert _extinction_summary(phot)["ext_g"] == pytest.approx(1.15)
+    # photometry from skycam_utils 1.0 has no expect_g: the measured window
+    assert _extinction_summary(phot.drop(columns="expect_g"))["ext_g"] == pytest.approx(-0.5)
+
+
 def test_fog_reports_opaque_extinction(tmp_path):
     # thick fog: 40 stars, all lost but one spurious "detection" in every frame
     from omea.science import extinction_map
