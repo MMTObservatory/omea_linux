@@ -67,11 +67,11 @@ nine nights, as low as 60 at full Moon (09-26/27). Scattered drops also showed
 on moonless nights (09-22/23), probably cloud lit from below.
 
 ZWO gain is in 0.1 dB, so gain 170 vs 250 is a factor of 10^(80/200) = 2.5 in
-ADU, about 1 mag. skycam_utils normalises sky brightness and photometry by
-`EXPOSURE` only, so **archived moonlit frames are miscalibrated by up to
-~1 mag** unless `GAIN_ELE` is also taken into account. omea instead holds the
-gain at 250 all night and varies only the exposure, which skycam_utils already
-handles.
+ADU, about 1 mag. skycam_utils 1.0 corrected sky brightness for `EXPOSURE` only
+and star photometry for neither, so **archived moonlit frames are miscalibrated,
+by up to ~1.6 mag** at the lowest gains, until they are reprocessed with 1.1,
+which corrects both for `EXPOSURE` and `GAIN_ELE`. omea holds the gain at 250 all
+night and varies only the exposure; its star photometry needs 1.1 as well.
 
 ## RS232 board (firmware 2.20, type 0x15 "OMEA 8")
 

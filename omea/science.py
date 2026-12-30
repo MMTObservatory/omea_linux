@@ -117,14 +117,18 @@ def _extinction_summary(phot):
     finite = np.isfinite(phot.get("ext_g", np.nan))
     if finite.sum() >= 5:
         out["ext_g_all"] = float(np.median(phot.loc[finite, "ext_g"]))
-    sel = (np.isfinite(phot.get("ext_g", np.nan))
-           & (phot["altitude"] >= ALCOR_EXT_MIN_ALTITUDE)
-           & (phot["mag_g"] >= ALCOR_EXT_MAG_WINDOW[0])
-           & (phot["mag_g"] <= ALCOR_EXT_MAG_WINDOW[1]))
+    # Choose stars by the brightness they should have, and count the lost ones:
+    # a window on the measured magnitude favours stars that scattered bright.
+    # Photometry from skycam_utils 1.0 has no expect_g, so it keeps that window.
+    expected = "expect_g" in phot
+    sel = ((phot["altitude"] >= ALCOR_EXT_MIN_ALTITUDE)
+           & phot["expect_g" if expected else "mag_g"].between(*ALCOR_EXT_MAG_WINDOW))
     if "variable" in phot:
         sel &= ~phot["variable"].astype(bool)
-    if sel.sum() >= 5:
-        out["ext_g"] = float(np.median(phot.loc[sel, "ext_g"]))
+    ext = phot.loc[sel & finite, "ext_g"]
+    nlost = int((sel & ~np.isfinite(phot["mag_g"])).sum())
+    if len(ext) + nlost >= 5:
+        out["ext_g"] = censored_median(ext, nlost)
     out["fog_index"] = fog_index(phot)
     return out
 
